@@ -140,14 +140,14 @@ local C = {
 }
 
 local FONT = {
-	reg = Enum.Font.GothamMedium,
-	semi = Enum.Font.GothamSemibold,
-	bold = Enum.Font.GothamBold,
-	mono = Enum.Font.RobotoMono,
+	reg = Enum.Font.BuilderSans,
+	semi = Enum.Font.BuilderSansMedium,
+	bold = Enum.Font.BuilderSansBold,
+	mono = Enum.Font.BuilderSansMedium,
 }
 
 local K = { OPEN_W = 500, PILL_H = 40, TAB_H = 62, PAD_TOP = 18, PAD_X = 20, PW = 460 }
-local PAGE_H = { music = 168, mix = 176, timer = 150, sw = 206, info = 168 }
+local PAGE_H = { music = 168, mix = 240, timer = 210, sw = 206, info = 168 }
 local TABS = {
 	{ "music", "Music", "music" },
 	{ "mix", "Mixer", "sliders" },
@@ -255,7 +255,7 @@ end
 
 -- label(parent, {text,size,font,color,x,y,w,h,ax,ay,align,trunc,z,name})
 local function label(parent, o)
-	local size = o.size or 14
+	local size = math.floor((o.size or 14) * 1.08 + 0.5)
 	return new("TextLabel", {
 		Name = o.name or "Text",
 		BackgroundTransparency = 1,
@@ -1538,20 +1538,13 @@ do
 	local p = UI.pages.mix
 	UI.mixRows = {}
 	local function row(i, key, text, icon, opts)
-		local cy = (i - 1) * 44 + 22
+		local y = (i - 1) * 60
+		label(p, { x = 6, y = y, w = 200, h = 18, text = text, size = 13, font = FONT.semi })
 		local r = {}
-		frame(p, { x = 0, y = cy - 20, w = K.PW, h = 40, r = 14, color = C.chip, z = 0 })
-		if icon then
-			r.btn = button(p, { name = "Reset_" .. key, x = 18, y = cy, w = 36, h = 36, r = true, color = C.chip, icon = icon, isize = 18, icolor = C.sec, onClick = opts.reset })
-		else
-			r.btn = button(p, { name = "Reset_" .. key, x = 18, y = cy, w = 36, h = 36, r = true, color = C.chip, onClick = opts.reset })
-		end
-		label(p, { x = 48, y = cy - 10, w = 100, h = 20, text = text, size = 13, color = C.sec, font = FONT.semi })
-		r.slider = slider(p, {
-			name = "S_" .. key, x = 146, y = cy - 17, w = 250, h = 34, track = 20, big = true, value = opts.value, page = "mix",
-			onChange = opts.onChange, enabled = opts.enabled,
-		})
-		r.value = label(p, { x = 400, y = cy - 10, w = 52, h = 20, text = "", size = 13, font = FONT.bold, align = "Right" })
+		r.value = label(p, { x = K.PW - 86, y = y, w = 80, h = 18, size = 13, color = C.sec, align = "Right" })
+		r.slider = slider(p, { name = "S_" .. key, x = 0, y = y + 20, w = K.PW, h = 36, track = 32, big = true, value = opts.value, page = "mix",
+			onChange = opts.onChange, enabled = opts.enabled })
+		r.btn = button(p, { name = "Reset_" .. key, x = 20, y = y + 38, w = 30, h = 30, r = true, z = 8, icon = icon, isize = 18, onClick = opts.reset })
 		UI.mixRows[key] = r
 		return r
 	end
@@ -1593,6 +1586,36 @@ do
 	for i = 1, 3 do
 		local m = CONFIG.TimerPresets[i] or (i * 10)
 		UI.presetBtns[i] = button(p, { name = "Preset" .. i, ax = 0, ay = 0, x = 268 + (i - 1) * 64, y = 112, w = 58, h = 34, r = true, color = C.chip, text = m .. "m", tsize = 13, tcolor = C.orange, onClick = function() T.preset(m) end })
+	end
+end
+
+do
+	local p = UI.pages.timer
+	p.TimerBar.Visible = false
+	local function place(o, x, y, w, h)
+		o.Position = UDim2.fromOffset(x, y)
+		if w then
+			o.Size = UDim2.fromOffset(w, h)
+		end
+	end
+	UI.dots = {}
+	for i = 1, 60 do
+		local a = math.rad((i - 1) * 6 - 90)
+		UI.dots[i] = frame(p, { x = 105 + 96 * math.cos(a), y = 105 + 96 * math.sin(a), ax = 0.5, ay = 0.5, w = 7, h = 7, r = true, color = C.orange })
+	end
+	place(UI.tBig, 25, 72, 160, 50)
+	place(UI.tStatus, 25, 124, 160, 18)
+	UI.tBig.TextXAlignment, UI.tStatus.TextXAlignment = Enum.TextXAlignment.Center, Enum.TextXAlignment.Center
+	UI.tBig.TextSize = 46
+	place(UI.bTPlay.root, 260, 36)
+	place(UI.bTReset.root, 326, 36)
+	place(UI.bRepeat.root, 382, 36)
+	place(UI.bSleep.root, 434, 36)
+	for i, n in ipairs({ "-5", "-1", "+1", "+5" }) do
+		place(p["Adj" .. n], 232 + (i - 1) * 58, 92, 52, 40)
+	end
+	for i = 1, 3 do
+		place(UI.presetBtns[i].root, 232 + (i - 1) * 77, 146, 70, 40)
 	end
 end
 
@@ -1853,7 +1876,7 @@ function UI.updateShell(dt)
 		UI.islandCorner.CornerRadius = u
 	end
 	local sc = UI.sc or 1
-	local top = math.max(CONFIG.TopOffset * sc, UI.inset or 0)
+	local top = CONFIG.TopOffset * sc
 	local y = top - (1 - UI.sprDrop.x) * (K.PILL_H * sc + top + 30)
 	if d or a or UI.shellDirty or UI.lastSc ~= sc or UI.lastTop ~= top then
 		UI.lastTop = top
@@ -1958,12 +1981,12 @@ function UI.refreshMixer(dt)
 	setText(R.vol.value, M.current and string.format("%d%%", math.floor(R.vol.slider.shown * 100 + 0.5)) or "-")
 	setText(R.fov.value, string.format("%d°", math.floor(CONFIG.FovMin + R.fov.slider.shown * (CONFIG.FovMax - CONFIG.FovMin) + 0.5)))
 
-	R.bright.btn.icon.set(D.bTouched and TH.a or C.sec)
-	R.warm.btn.icon.set(D.wVal > 0.001 and TH.a or C.sec)
-	R.fov.btn.icon.set(D.fTouched and TH.a or C.sec)
+	R.bright.btn.icon.set(C.orange)
+	R.warm.btn.icon.set(Color3.fromRGB(175, 82, 222))
+	R.fov.btn.icon.set(C.green)
 	local lvl = R.vol.slider.shown
 	UI.volSet.show((not M.current or lvl <= 0.001) and "vol0" or (lvl < 0.5 and "vol1" or "vol2"))
-	UI.volSet.set(M.current and C.sec or C.ter)
+	UI.volSet.set(Color3.fromRGB(10, 132, 255))
 end
 
 function UI.refreshTimer()
@@ -1979,6 +2002,9 @@ function UI.refreshTimer()
 	local frac = T.active and T.total > 0 and math.clamp(left / T.total, 0, 1) or 1
 	UI.tFill.Size = UDim2.fromOffset(math.max(6, math.floor(K.PW * frac)), 6)
 	UI.tFill.BackgroundColor3 = col == C.white and C.orange or col
+	for i, d in ipairs(UI.dots) do
+		d.BackgroundTransparency = i <= math.ceil(frac * 60) and 0 or 0.82
+	end
 	UI.tPlaySet.show(T.running and "pause" or "play")
 	UI.bRepeat.icon.set(T.loop and TH.a or C.sec)
 	UI.bSleep.icon.set(T.sleep and TH.a or C.sec)
@@ -2270,4 +2296,4 @@ UI.refreshTabs()
 UI.sprInd.x, UI.sprInd.t = UI.tabs.music.x, UI.tabs.music.x
 setText(CH.clock.label, "")
 UI.refreshChips()
-notify("Updated v6", TH.a, "info")
+notify("Updated v7", TH.a, "info")
