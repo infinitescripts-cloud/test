@@ -28,6 +28,10 @@
 	  Set CONFIG.IconMode = "vector" to force (3).
 ]]
 
+if not game:IsLoaded() then
+	game.Loaded:Wait()
+end
+
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -65,7 +69,7 @@ local CONFIG = {
 	OnPrev = nil, -- function(currentSound)
 
 	-- ICONS ------------------------------------------------------------------------------
-	IconMode = "auto", -- "auto" (sprites if available, else vector) | "vector"
+	IconMode = "vector", -- "vector" (built-in Lucide, no network) | "auto" (try the lucide-roblox sprites first)
 	LucideModuleUrl = "https://github.com/latte-soft/lucide-roblox/releases/latest/download/lucide-roblox.luau",
 	IconIds = {}, -- { ["play"] = "rbxassetid://123", ... } white-on-transparent images
 	IconResolver = nil, -- function(name, px) -> { Image =, RectSize =, RectOffset = } | nil
@@ -699,9 +703,21 @@ end
 ------------------------------------------------------------------------------------------
 -- ROOT GUI
 ------------------------------------------------------------------------------------------
-local existing = playerGui:FindFirstChild("Lunarion")
-if existing then
-	existing:Destroy()
+local guiParent = playerGui
+do
+	local ok, h = pcall(function()
+		return gethui and gethui()
+	end)
+	if ok and typeof(h) == "Instance" then
+		guiParent = h
+	end
+end
+
+for _, holder in ipairs({ playerGui, guiParent }) do
+	local old = holder:FindFirstChild("Lunarion")
+	if old then
+		old:Destroy()
+	end
 end
 
 local gui = make("ScreenGui", {
@@ -710,7 +726,7 @@ local gui = make("ScreenGui", {
 	IgnoreGuiInset = true,
 	DisplayOrder = 20,
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-}, playerGui)
+}, guiParent)
 
 -- zero-size anchor at top-centre; UIScale lives here so offsets stay pixel-exact
 local root = box(gui, { x = 0, y = 0, w = 0, h = 0, name = "Root" })
