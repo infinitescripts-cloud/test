@@ -95,6 +95,9 @@ local CONFIG = {
 	HoldOverrides = true, -- keep your brightness / FOV if the game tries to change them
 
 	-- timer ------------------------------------------------------------------------------
+	GlassAlpha = 0.1, -- 0 = solid, higher = more see-through
+	GlassBlur = 8, -- blurs the game while open (0 = off)
+
 	TimerDefaultMinutes = 25,
 	TimerMaxMinutes = 180,
 	TimerPresets = { 5, 15, 25 }, -- exactly three minute values
@@ -120,12 +123,12 @@ local THEME_ORDER = { "Aurora", "Ocean", "Sunset", "Violet", "Mono" }
 
 local C = {
 	white = rgb(255, 255, 255),
-	island = rgb(10, 10, 12),
+	island = rgb(7, 7, 9),
 	chip = rgb(34, 34, 38),
 	chipHi = rgb(50, 50, 56),
 	track = rgb(52, 52, 58),
-	sec = rgb(152, 152, 160),
-	ter = rgb(98, 98, 106),
+	sec = rgb(200, 202, 212),
+	ter = rgb(150, 153, 166),
 	ink = rgb(12, 12, 14),
 	orange = rgb(255, 159, 10),
 	orangeDim = rgb(190, 118, 10),
@@ -171,6 +174,21 @@ local function onTheme(fn)
 	fn(TH.a, TH.b)
 end
 
+local SAVE = "NimbusDock.json"
+local Http = game:GetService("HttpService")
+pcall(function()
+	local d = Http:JSONDecode(readfile(SAVE))
+	if THEMES[d.theme] then
+		CONFIG.Theme, TH.name = d.theme, d.theme
+	end
+	CONFIG.Clock24h = d.h24 == true
+end)
+local function save()
+	pcall(function()
+		writefile(SAVE, Http:JSONEncode({ theme = TH.name, h24 = CONFIG.Clock24h }))
+	end)
+end
+
 local function setTheme(name)
 	local t = THEMES[name]
 	if not t then
@@ -180,6 +198,7 @@ local function setTheme(name)
 	for _, fn in ipairs(TH.hooks) do
 		fn(TH.a, TH.b)
 	end
+	save()
 end
 do
 	local t = THEMES[CONFIG.Theme] or THEMES.Aurora
@@ -221,6 +240,9 @@ local function frame(parent, o)
 	})
 	if o.clip and o.class ~= "CanvasGroup" then
 		f.ClipsDescendants = true
+	end
+	if o.color == C.chip or o.color == C.track then
+		f.BackgroundColor3, f.BackgroundTransparency = C.white, 0.92
 	end
 	if o.r == true then
 		corner(f)
@@ -327,252 +349,49 @@ local function fmtSW(sec, tenths) -- mm:ss.cc
 end
 
 ------------------------------------------------------------------------------------------
--- ICONS  (Lucide-style shapes on a 24x24 grid, drawn out of rounded Frames - no assets)
+-- ICONS  (official Lucide sprites; one ImageLabel per icon)
 ------------------------------------------------------------------------------------------
-local ICON = (function()
-	local function arc(cx, cy, r, a0, a1, n)
-		local t = {}
-		for i = 0, n do
-			local a = math.rad(a0 + (a1 - a0) * i / n)
-			t[#t + 1] = cx + r * math.cos(a)
-			t[#t + 1] = cy + r * math.sin(a)
-		end
-		return t
+local ALIAS = {
+	prev = "skip-back", next = "skip-forward", loop = "repeat", chevup = "chevron-up",
+	vol0 = "volume-x", vol1 = "volume-1", vol2 = "volume-2", sliders = "sliders-horizontal",
+	stopwatch = "timer", reset = "rotate-ccw",
+}
+local LUCIDE
+do
+	local ok, res = pcall(function()
+		return loadstring(game:HttpGet("https://raw.githubusercontent.com/latte-soft/lucide-roblox/refs/heads/master/lib/Icons.luau"))()
+	end)
+	if ok and type(res) == "table" then
+		LUCIDE = res["48px"]
+	else
+		warn("Nimbus: Lucide icons failed to load (needs an executor with HttpGet)")
 	end
-	local function quad(x0, y0, x1, y1, x2, y2, n)
-		local t = {}
-		for i = 0, n do
-			local u = i / n
-			local a, b, c = (1 - u) * (1 - u), 2 * (1 - u) * u, u * u
-			t[#t + 1] = a * x0 + b * x1 + c * x2
-			t[#t + 1] = a * y0 + b * y1 + c * y2
-		end
-		return t
-	end
-	local function join(...)
-		local out = {}
-		for _, t in ipairs({ ... }) do
-			for _, v in ipairs(t) do
-				out[#out + 1] = v
-			end
-		end
-		return out
-	end
-	local function head(tx, ty, dx, dy, len)
-		local function rot(x, y, a)
-			local c, s = math.cos(a), math.sin(a)
-			return x * c - y * s, x * s + y * c
-		end
-		local x1, y1 = rot(-dx, -dy, 0.7)
-		local x2, y2 = rot(-dx, -dy, -0.7)
-		return { tx + x1 * len, ty + y1 * len, tx, ty, tx + x2 * len, ty + y2 * len }
-	end
+end
 
-	local speaker = { "f", { 2, 9, 6, 9, 11, 5, 11, 19, 6, 15, 2, 15 } }
-	local resetEnd = { 12 + 8 * math.cos(math.rad(-80)), 12 + 8 * math.sin(math.rad(-80)) }
-
-	return {
-		play = { { "f", { 7, 5, 19, 12, 7, 19 } } },
-		pause = { { "r", { 6, 5, 4, 14, 1.5 } }, { "r", { 14, 5, 4, 14, 1.5 } } },
-		prev = { { "f", { 19, 5, 9, 12, 19, 19 } }, { "l", { 5, 5, 5, 19 } } },
-		next = { { "f", { 5, 5, 15, 12, 5, 19 } }, { "l", { 19, 5, 19, 19 } } },
-		shuffle = {
-			{ "l", { 16, 3, 21, 3, 21, 8 } },
-			{ "l", { 4, 20, 21, 3 } },
-			{ "l", { 21, 16, 21, 21, 16, 21 } },
-			{ "l", { 15, 15, 21, 21 } },
-			{ "l", { 4, 4, 9, 9 } },
-		},
-		loop = {
-			{ "l", { 3, 12, 3, 10, 7, 6, 21, 6 } },
-			{ "l", { 17, 2, 21, 6, 17, 10 } },
-			{ "l", { 21, 12, 21, 14, 17, 18, 3, 18 } },
-			{ "l", { 7, 14, 3, 18, 7, 22 } },
-		},
-		chevup = { { "l", { 6, 15, 12, 9, 18, 15 } } },
-		plus = { { "l", { 12, 5, 12, 19 } }, { "l", { 5, 12, 19, 12 } } },
-		minus = { { "l", { 5, 12, 19, 12 } } },
-		sun = {
-			{ "c", { 12, 12, 4 } },
-			{ "l", { 12, 2, 12, 4 } },
-			{ "l", { 12, 20, 12, 22 } },
-			{ "l", { 4.93, 4.93, 6.34, 6.34 } },
-			{ "l", { 17.66, 17.66, 19.07, 19.07 } },
-			{ "l", { 2, 12, 4, 12 } },
-			{ "l", { 20, 12, 22, 12 } },
-			{ "l", { 6.34, 17.66, 4.93, 19.07 } },
-			{ "l", { 19.07, 4.93, 17.66, 6.34 } },
-		},
-		moon = { { "l", join(arc(12, 12, 9, 0, 270, 18), arc(16.5, 7.5, 6.36, -135, -315, 12)) } },
-		eye = {
-			{ "l", join(quad(2, 12, 12, -2, 22, 12, 10), quad(22, 12, 12, 26, 2, 12, 10)) },
-			{ "c", { 12, 12, 3 } },
-		},
-		vol0 = { speaker, { "l", { 16, 9, 22, 15 } }, { "l", { 22, 9, 16, 15 } } },
-		vol1 = { speaker, { "l", arc(11, 12, 5.5, -50, 50, 6) } },
-		vol2 = { speaker, { "l", arc(11, 12, 5.5, -50, 50, 6) }, { "l", arc(11, 12, 9.5, -50, 50, 8) } },
-		music = { { "l", { 9, 18, 9, 5, 21, 3, 21, 16 } }, { "c", { 6, 18, 3 } }, { "c", { 18, 16, 3 } } },
-		sliders = {
-			{ "l", { 21, 4, 14, 4 } },
-			{ "l", { 10, 4, 3, 4 } },
-			{ "l", { 21, 12, 12, 12 } },
-			{ "l", { 8, 12, 3, 12 } },
-			{ "l", { 21, 20, 16, 20 } },
-			{ "l", { 12, 20, 3, 20 } },
-			{ "l", { 14, 2, 14, 6 } },
-			{ "l", { 8, 10, 8, 14 } },
-			{ "l", { 16, 18, 16, 22 } },
-		},
-		hourglass = {
-			{ "l", { 5, 22, 19, 22 } },
-			{ "l", { 5, 2, 19, 2 } },
-			{ "l", { 17, 22, 17, 18, 12, 12, 7, 18, 7, 22 } },
-			{ "l", { 7, 2, 7, 6, 12, 12, 17, 6, 17, 2 } },
-		},
-		stopwatch = {
-			{ "c", { 12, 14, 8 } },
-			{ "l", { 12, 14, 15, 11 } },
-			{ "l", { 10, 2, 14, 2 } },
-			{ "l", { 12, 2, 12, 6 } },
-		},
-		activity = { { "l", { 22, 12, 18, 12, 15, 21, 9, 3, 6, 12, 2, 12 } } },
-		flag = { { "l", { 4, 22, 4, 3 } }, { "l", { 4, 4, 19, 4, 15, 9, 19, 14, 4, 14 } } },
-		reset = {
-			{ "l", arc(12, 12, 8, 200, -80, 16) },
-			{ "l", head(resetEnd[1], resetEnd[2], -0.985, -0.174, 4.5) },
-		},
-	}
-end)()
-
--- newIcon(parent, name, sizePx, color, centerX, centerY) -> { root, set(color) }
 local function newIcon(parent, name, size, color, cx, cy)
-	local shapes = ICON[name]
-	local k = size / 24
-	local th = math.max(1.6, 2 * k)
-	local root = new("Frame", {
+	local e = LUCIDE and LUCIDE[ALIAS[name] or name]
+	local img = new("ImageLabel", {
 		Name = "Icon_" .. name,
 		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromOffset(cx or 0, cy or 0),
 		Size = UDim2.fromOffset(size, size),
+		ImageColor3 = color,
 		ZIndex = 6,
 	})
-	local parts = {}
-
-	local function seg(x1, y1, x2, y2)
-		local dx, dy = (x2 - x1) * k, (y2 - y1) * k
-		local len = math.sqrt(dx * dx + dy * dy)
-		if len < 0.01 then
-			return
-		end
-		local f = new("Frame", {
-			BorderSizePixel = 0,
-			BackgroundColor3 = color,
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset((x1 + x2) / 2 * k, (y1 + y2) / 2 * k),
-			Size = UDim2.fromOffset(len + th, th),
-			Rotation = math.deg(math.atan2(dy, dx)),
-			ZIndex = 6,
-		})
-		corner(f)
-		f.Parent = root
-		parts[#parts + 1] = { f, "BackgroundColor3" }
+	if e then
+		img.Image = "rbxassetid://" .. e[1]
+		img.ImageRectSize = Vector2.new(e[2][1], e[2][2])
+		img.ImageRectOffset = Vector2.new(e[3][1], e[3][2])
 	end
-
-	local function polyline(p, closed)
-		local n = #p / 2
-		for i = 1, n - 1 do
-			seg(p[i * 2 - 1], p[i * 2], p[i * 2 + 1], p[i * 2 + 2])
-		end
-		if closed and n > 2 then
-			seg(p[n * 2 - 1], p[n * 2], p[1], p[2])
-		end
-	end
-
-	local function fillPoly(p)
-		local n = #p / 2
-		local ymin, ymax = math.huge, -math.huge
-		for i = 1, n do
-			ymin = math.min(ymin, p[i * 2] * k)
-			ymax = math.max(ymax, p[i * 2] * k)
-		end
-		local y = math.floor(ymin)
-		while y <= math.ceil(ymax) do
-			local sy = y + 0.5
-			local xs = {}
-			for i = 1, n do
-				local j = i % n + 1
-				local x1, y1, x2, y2 = p[i * 2 - 1] * k, p[i * 2] * k, p[j * 2 - 1] * k, p[j * 2] * k
-				if (y1 <= sy and y2 > sy) or (y2 <= sy and y1 > sy) then
-					xs[#xs + 1] = x1 + (sy - y1) * (x2 - x1) / (y2 - y1)
-				end
-			end
-			table.sort(xs)
-			for a = 1, #xs - 1, 2 do
-				local w = xs[a + 1] - xs[a]
-				if w > 0.05 then
-					local f = new("Frame", {
-						BorderSizePixel = 0,
-						BackgroundColor3 = color,
-						Position = UDim2.fromOffset(xs[a], y - 0.1),
-						Size = UDim2.fromOffset(w, 1.25),
-						ZIndex = 6,
-					})
-					f.Parent = root
-					parts[#parts + 1] = { f, "BackgroundColor3" }
-				end
-			end
-			y = y + 1
-		end
-	end
-
-	for _, sh in ipairs(shapes) do
-		local kind, d = sh[1], sh[2]
-		if kind == "l" then
-			polyline(d, false)
-		elseif kind == "f" then
-			fillPoly(d)
-			polyline(d, true)
-		elseif kind == "r" then
-			local f = new("Frame", {
-				BorderSizePixel = 0,
-				BackgroundColor3 = color,
-				Position = UDim2.fromOffset(d[1] * k, d[2] * k),
-				Size = UDim2.fromOffset(d[3] * k, d[4] * k),
-				ZIndex = 6,
-			})
-			corner(f, d[5] * k)
-			f.Parent = root
-			parts[#parts + 1] = { f, "BackgroundColor3" }
-		elseif kind == "c" then
-			local f = new("Frame", {
-				BorderSizePixel = 0,
-				BackgroundTransparency = 1,
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromOffset(d[1] * k, d[2] * k),
-				Size = UDim2.fromOffset(d[3] * 2 * k, d[3] * 2 * k),
-				ZIndex = 6,
-			})
-			corner(f)
-			local st = new("UIStroke", { Thickness = th, Color = color, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, f)
-			f.Parent = root
-			parts[#parts + 1] = { st, "Color" }
-		end
-	end
-
-	local cur = color
-	local icon = { root = root }
+	local pop = new("UIScale", {}, img)
+	local icon = { root = img, scale = pop }
 	function icon.set(c)
-		if c == cur then
-			return
-		end
-		cur = c
-		for _, p in ipairs(parts) do
-			p[1][p[2]] = c
+		if img.ImageColor3 ~= c then
+			img.ImageColor3 = c
 		end
 	end
-	root.Parent = parent
+	img.Parent = parent
 	return icon
 end
 
@@ -593,6 +412,8 @@ local function iconSet(parent, names, size, color, cx, cy)
 		end
 		set.cur = n
 		set.icons[n].root.Visible = true
+		set.icons[n].scale.Scale = 0.4 -- pop on every swap
+		TweenService:Create(set.icons[n].scale, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Scale = 1 }):Play()
 	end
 	function set.set(c)
 		for _, ic in pairs(set.icons) do
@@ -619,6 +440,7 @@ local M = {
 	mutePrev = 0.6,
 	speeds = { 0.75, 1, 1.25, 1.5, 2 },
 	cache = {},
+	sounds = setmetatable({}, { __mode = "k" }),
 }
 
 function M.hash(str)
@@ -709,9 +531,13 @@ function M.hook(s)
 			M.setCurrent(s)
 		end
 	end
-	s.Played:Connect(onStart)
-	s.Resumed:Connect(onStart)
-	s:GetPropertyChangedSignal("Playing"):Connect(onStart)
+	if M.sounds[s] then
+		return
+	end
+	M.sounds[s] = true
+	bind(s.Played, onStart)
+	bind(s.Resumed, onStart)
+	bind(s:GetPropertyChangedSignal("Playing"), onStart)
 end
 
 function M.roots()
@@ -726,12 +552,10 @@ function M.scan()
 	if M.current and M.current.Parent and M.current.IsPlaying then
 		return
 	end
-	for _, root in ipairs(M.roots()) do
-		for _, d in ipairs(root:GetDescendants()) do
-			if d ~= M.current and M.isSong(d) then
-				M.setCurrent(d)
-				return
-			end
+	for d in pairs(M.sounds) do
+		if d.Parent and d ~= M.current and M.isSong(d) then
+			M.setCurrent(d)
+			return
 		end
 	end
 end
@@ -866,7 +690,7 @@ function UI.pulse(color)
 			end
 			tween(st, 0.25, { Transparency = 0.1 })
 			task.wait(0.3)
-			tween(st, 0.45, { Transparency = 0.92 })
+			tween(st, 0.45, { Transparency = UI.open and 0.7 or 1 })
 			task.wait(0.5)
 		end
 		st.Color = C.white
@@ -944,6 +768,12 @@ function T.finish()
 	end
 	if CONFIG.OnTimerFinished then
 		task.spawn(CONFIG.OnTimerFinished)
+	end
+	if T.sleep and M.current then
+		M.current:Pause()
+	end
+	if T.loop then
+		T.toggle()
 	end
 end
 
@@ -1139,10 +969,24 @@ UI.scaleObj = new("UIScale", { Scale = 1 }, UI.shell)
 UI.island = frame(UI.shell, { class = "CanvasGroup", name = "Island", color = C.island, z = 1 })
 UI.island.Size = UDim2.fromScale(1, 1)
 UI.island.Active = true
+UI.island.BackgroundTransparency = 1
+do
+	local sheen = frame(UI.island, { name = "Sheen", color = C.white, z = 1 })
+	sheen.Size = UDim2.fromScale(1, 1)
+	new("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.93), NumberSequenceKeypoint.new(0.4, 1), NumberSequenceKeypoint.new(1, 0.97),
+	}) }, sheen)
+	UI.stroke.Transparency = 1
+	UI.rim = new("UIGradient", { Rotation = 70, Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.5, 0.85), NumberSequenceKeypoint.new(1, 0.35),
+	}) }, UI.stroke)
+	sheen.Visible = false
+	UI.blur = new("BlurEffect", { Name = "NimbusBlur", Size = 0 }, Lighting)
+end
 UI.islandCorner = corner(UI.island, K.PILL_H / 2)
 
-UI.sprW = newSpring(120, 300, 26)
-UI.sprH = newSpring(K.PILL_H, 300, 26)
+UI.sprW = newSpring(120, 320, 23)
+UI.sprH = newSpring(K.PILL_H, 320, 23)
 UI.sprR = newSpring(K.PILL_H / 2, 300, 26)
 UI.sprDrop = newSpring(0, 150, 15)
 UI.sprDrop.t = 1
@@ -1179,6 +1023,20 @@ local function button(parent, o)
 		corner(b, o.r)
 	end
 	local sc = new("UIScale", { Scale = 1 }, b)
+	local glass = o.color == C.chip
+	if glass then
+		solid, rest = false, C.white
+		b.BackgroundColor3, b.BackgroundTransparency = C.white, 0.92
+		new("UIStroke", { Color = C.white, Transparency = 0.9, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, b)
+	end
+	if o.name and o.name:match("^Chip") and o.name ~= "ChipNotice" then
+		solid, rest = true, C.island
+		b.BackgroundColor3, b.BackgroundTransparency = rest, CONFIG.GlassAlpha
+		local rim = new("UIStroke", { Color = C.white, Transparency = 0.6, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, b)
+		new("UIGradient", { Rotation = 70, Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.5, 0.95), NumberSequenceKeypoint.new(1, 0.5),
+		}) }, rim)
+	end
 	local rec = { root = b, scale = sc, last = 0, rest = rest }
 
 	function rec.setColor(c)
@@ -1190,15 +1048,17 @@ local function button(parent, o)
 		if solid then
 			tween(b, 0.15, { BackgroundColor3 = rec.rest:Lerp(C.white, 0.12) })
 		else
-			tween(b, 0.15, { BackgroundTransparency = 0.92 })
+			tween(b, 0.15, { BackgroundTransparency = glass and 0.85 or 0.92 })
 		end
+		tween(sc, 0.25, { Scale = 1.05 }, Enum.EasingStyle.Back)
 	end)
 	b.MouseLeave:Connect(function()
 		if solid then
 			tween(b, 0.2, { BackgroundColor3 = rec.rest })
 		else
-			tween(b, 0.2, { BackgroundTransparency = 1 })
+			tween(b, 0.2, { BackgroundTransparency = glass and 0.92 or 1 })
 		end
+		tween(sc, 0.2, { Scale = 1 })
 	end)
 	b.InputBegan:Connect(function(i)
 		if isPointer(i) then
@@ -1256,7 +1116,8 @@ local function slider(parent, o)
 	local track = new("Frame", {
 		Name = "Track",
 		BorderSizePixel = 0,
-		BackgroundColor3 = C.track,
+		BackgroundColor3 = C.white,
+		BackgroundTransparency = 0.85,
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.new(0, 0, 0.5, 0),
 		Size = UDim2.new(1, 0, 0, trackH),
@@ -1286,6 +1147,7 @@ local function slider(parent, o)
 	}, hit)
 	corner(knob)
 	local knobScale = new("UIScale", { Scale = 0 }, knob)
+	knob.Visible = not o.big
 
 	local v0 = o.value or 0
 	local s = {
@@ -1560,6 +1422,8 @@ CH.clock = button(UI.chipRow, {
 })
 
 UI.chipSig = ""
+new("UIScale", { Scale = 1.25 }, UI.chipRow)
+UI.seen = {}
 
 function UI.layoutChips(force)
 	local list = {}
@@ -1589,19 +1453,26 @@ function UI.layoutChips(force)
 	end
 	UI.chipSig = sig
 
+	UI.seen = {}
 	for _, c in pairs(CH) do
+		UI.seen[c] = c.root.Visible
 		c.root.Visible = false
 	end
 	local x = 0
 	for i, e in ipairs(list) do
 		local c, w = e[1], e[2]
+		if not UI.seen[c] then
+			local sc = c.root:FindFirstChildOfClass("UIScale")
+			sc.Scale = 0.5
+			tween(sc, 0.4, { Scale = 1 }, Enum.EasingStyle.Back)
+		end
 		c.root.Visible = true
 		c.root.Position = UDim2.fromOffset(x, 0)
 		c.root.Size = UDim2.fromOffset(w, 28)
 		x = x + w + (i < #list and 6 or 0)
 	end
 	UI.chipRow.Size = UDim2.fromOffset(x, 28)
-	UI.pillW = x + 20
+	UI.pillW = x * 1.25 + 4
 	if not UI.open then
 		UI.retarget()
 	end
@@ -1668,6 +1539,7 @@ do
 	local function row(i, key, text, icon, opts)
 		local cy = (i - 1) * 44 + 22
 		local r = {}
+		frame(p, { x = 0, y = cy - 20, w = K.PW, h = 40, r = 14, color = C.chip, z = 0 })
 		if icon then
 			r.btn = button(p, { name = "Reset_" .. key, x = 18, y = cy, w = 36, h = 36, r = true, color = C.chip, icon = icon, isize = 18, icolor = C.sec, onClick = opts.reset })
 		else
@@ -1675,10 +1547,10 @@ do
 		end
 		label(p, { x = 48, y = cy - 10, w = 100, h = 20, text = text, size = 13, color = C.sec, font = FONT.semi })
 		r.slider = slider(p, {
-			name = "S_" .. key, x = 150, y = cy - 17, w = 250, h = 34, value = opts.value, page = "mix",
+			name = "S_" .. key, x = 146, y = cy - 17, w = 250, h = 34, track = 20, big = true, value = opts.value, page = "mix",
 			onChange = opts.onChange, enabled = opts.enabled,
 		})
-		r.value = label(p, { x = 404, y = cy - 10, w = 56, h = 20, text = "", size = 13, font = FONT.bold, align = "Right" })
+		r.value = label(p, { x = 400, y = cy - 10, w = 52, h = 20, text = "", size = 13, font = FONT.bold, align = "Right" })
 		UI.mixRows[key] = r
 		return r
 	end
@@ -1701,10 +1573,12 @@ end
 ----------------------------------------------------------------------------- TIMER PAGE
 do
 	local p = UI.pages.timer
-	UI.tBig = label(p, { x = 0, y = 0, w = 320, h = 64, text = "25:00", size = 54, font = FONT.mono, name = "TimerBig" })
+	UI.tBig = label(p, { x = 0, y = 0, w = 240, h = 64, text = "25:00", size = 54, font = FONT.mono, name = "TimerBig" })
 	UI.tStatus = label(p, { x = 3, y = 64, w = 330, h = 18, text = "", size = 13, color = C.sec, font = FONT.semi })
 	UI.bTReset = button(p, { name = "TimerReset", x = 364, y = 32, w = 40, h = 40, r = true, color = C.chip, icon = "reset", isize = 18, icolor = C.sec, onClick = function() T.reset() end })
 	UI.bTPlay = button(p, { name = "TimerPlay", x = 426, y = 32, w = 60, h = 60, r = true, color = C.orange, press = 0.9, onClick = function() T.toggle() end })
+	UI.bRepeat = button(p, { name = "TimerRepeat", x = 314, y = 32, w = 38, h = 38, r = true, color = C.chip, icon = "repeat", isize = 17, icolor = C.sec, onClick = function() T.loop = not T.loop end })
+	UI.bSleep = button(p, { name = "TimerSleep", x = 266, y = 32, w = 38, h = 38, r = true, color = C.chip, icon = "bed", isize = 17, icolor = C.sec, onClick = function() T.sleep = not T.sleep end })
 	UI.tPlaySet = iconSet(UI.bTPlay.root, { "play", "pause" }, 24, C.ink, 30, 30)
 
 	local bar = frame(p, { name = "TimerBar", x = 0, y = 92, w = K.PW, h = 6, color = C.track, r = true })
@@ -1756,7 +1630,7 @@ do
 		UI.bTheme.label.Text = TH.name
 	end)
 	UI.bTheme.label.Text = TH.name
-	UI.bHour = button(p, { name = "Hour", ax = 0, ay = 0, x = 356, y = 38, w = 104, h = 30, r = true, color = C.chip, text = "12h", tsize = 13, onClick = function() CONFIG.Clock24h = not CONFIG.Clock24h end })
+	UI.bHour = button(p, { name = "Hour", ax = 0, ay = 0, x = 356, y = 38, w = 104, h = 30, r = true, color = C.chip, text = "12h", tsize = 13, onClick = function() CONFIG.Clock24h = not CONFIG.Clock24h save() end })
 
 	UI.fpsBars = {}
 	local n, bh = 46, 36
@@ -1773,8 +1647,9 @@ do
 	local defs = { { "fps", "FPS" }, { "ping", "PING" }, { "plr", "PLAYERS" }, { "ses", "SESSION" } }
 	for i, d in ipairs(defs) do
 		local x = (i - 1) * 115
-		label(p, { x = x, y = 128, w = 110, h = 14, text = d[2], size = 10, color = C.ter, font = FONT.bold })
-		UI.stat[d[1]] = label(p, { x = x, y = 142, w = 110, h = 22, text = "-", size = 17, font = FONT.bold })
+		frame(p, { x = x, y = 124, w = 108, h = 44, r = 12, color = C.chip, z = 0 })
+		label(p, { x = x, y = 128, w = 110, h = 14, text = "  " .. d[2], size = 10, color = C.ter, font = FONT.bold })
+		UI.stat[d[1]] = label(p, { x = x, y = 142, w = 110, h = 22, text = " -", size = 17, font = FONT.bold })
 	end
 end
 
@@ -1872,6 +1747,15 @@ function UI.setTab(name)
 	if not UI.pages[name] then
 		return
 	end
+	if UI.tab ~= name then -- new page slides in from the side you moved toward
+		local dir = UI.tabs[name].x > UI.tabs[UI.tab].x and 1 or -1
+		local page = UI.pages[name]
+		page.Position = UDim2.fromOffset(K.PAD_X + 36 * dir, K.PAD_TOP)
+		tween(page, 0.45, { Position = UDim2.fromOffset(K.PAD_X, K.PAD_TOP) })
+		local ic = UI.tabs[name].icon
+		ic.scale.Scale = 0.6
+		tween(ic.scale, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
+	end
 	UI.tab = name
 	for key, g in pairs(UI.pages) do
 		showGroup(g, key == name, key == name and 0.06 or 0)
@@ -1888,6 +1772,10 @@ function UI.openTab(name)
 	if not UI.open then
 		UI.open = true
 		UI.backdrop.Visible = true
+		tween(UI.island, 0.25, { BackgroundTransparency = CONFIG.GlassAlpha })
+		UI.stroke.Transparency = 0.7
+		UI.island.Sheen.Visible = true
+		tween(UI.blur, 0.4, { Size = CONFIG.GlassBlur })
 		UI.sprInd.x = UI.tabs[name].x
 		showGroup(UI.pill, false)
 		showGroup(UI.full, true, 0.05)
@@ -1901,6 +1789,10 @@ function UI.close()
 	end
 	UI.open = false
 	UI.backdrop.Visible = false
+	tween(UI.island, 0.3, { BackgroundTransparency = 1 })
+	UI.stroke.Transparency = 1
+	UI.island.Sheen.Visible = false
+	tween(UI.blur, 0.3, { Size = 0 })
 	showGroup(UI.full, false)
 	showGroup(UI.pill, true, 0.1)
 	UI.retarget()
@@ -1959,7 +1851,9 @@ function UI.updateShell(dt)
 
 	if stepSpring(UI.sprInd, dt) or UI.indDrawn ~= UI.sprInd.x then
 		UI.indDrawn = UI.sprInd.x
-		UI.indicator.Position = UDim2.fromOffset(UI.sprInd.x, 9)
+		local stretch = math.min(math.abs(UI.sprInd.v) * 0.07, 54)
+		UI.indicator.Position = UDim2.fromOffset(UI.sprInd.x - stretch / 2, 9 + stretch * 0.08)
+		UI.indicator.Size = UDim2.fromOffset(74 + stretch, 44 - stretch * 0.16)
 	end
 end
 
@@ -2008,6 +1902,7 @@ function UI.refreshMusic(dt)
 	local cur = M.current
 	local on = cur ~= nil
 	UI.playSet.show(M.playing and "pause" or "play")
+	UI.art.icon.scale.Scale = M.playing and 1 + 0.08 * math.sin(os.clock() * 5) or 1
 
 	local seek = UI.seek
 	if not seek.dragging then
@@ -2064,6 +1959,8 @@ function UI.refreshTimer()
 	UI.tFill.Size = UDim2.fromOffset(math.max(6, math.floor(K.PW * frac)), 6)
 	UI.tFill.BackgroundColor3 = col == C.white and C.orange or col
 	UI.tPlaySet.show(T.running and "pause" or "play")
+	UI.bRepeat.icon.set(T.loop and TH.a or C.sec)
+	UI.bSleep.icon.set(T.sleep and TH.a or C.sec)
 	UI.bTReset.icon.set(T.active and C.white or C.ter)
 	UI.tabs.timer.badge.Visible = os.clock() < N.untilT and N.tab == "timer"
 end
@@ -2155,7 +2052,7 @@ function UI.refreshInfo(dt, now)
 			bar.BackgroundColor3 = v >= 55 and C.green or (v >= 30 and C.orange or C.red)
 			bar.BackgroundTransparency = v <= 0 and 0.8 or 0
 		end
-		setText(UI.stat.fps, string.format("%d", math.floor(fps + 0.5)))
+		setText(UI.stat.fps, string.format("  %d", math.floor(fps + 0.5)))
 		local ping = "-"
 		local ok, val = pcall(function()
 			return game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue()
@@ -2163,9 +2060,9 @@ function UI.refreshInfo(dt, now)
 		if ok and type(val) == "number" then
 			ping = string.format("%d ms", math.floor(val + 0.5))
 		end
-		setText(UI.stat.ping, ping)
-		setText(UI.stat.plr, tostring(#Players:GetPlayers()))
-		setText(UI.stat.ses, fmtMS(now - UI.started))
+		setText(UI.stat.ping, "  " .. ping)
+		setText(UI.stat.plr, "  " .. tostring(#Players:GetPlayers()))
+		setText(UI.stat.ses, "  " .. fmtMS(now - UI.started))
 	end
 end
 
@@ -2236,8 +2133,12 @@ bind(RunService.RenderStepped, function(dt)
 		D.hold()
 	end
 
-	UI.refreshChips()
+	if now - (UI.chipAt or 0) >= 0.1 then
+		UI.chipAt = now
+		UI.refreshChips()
+	end
 	UI.updateShell(dt)
+	UI.rim.Rotation = 70 + 30 * math.sin(now * 0.7)
 	UI.updateEqs(now, dt)
 
 	if not UI.open then
@@ -2306,6 +2207,7 @@ local function destroy()
 		D.cc = nil
 	end
 	gui:Destroy()
+	UI.blur:Destroy()
 	if genv.__NimbusCleanup == destroy then
 		genv.__NimbusCleanup = nil
 	end
