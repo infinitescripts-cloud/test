@@ -984,8 +984,8 @@ do
 end
 UI.islandCorner = corner(UI.island, K.PILL_H / 2)
 
-UI.sprW = newSpring(120, 320, 23)
-UI.sprH = newSpring(K.PILL_H, 320, 23)
+UI.sprW = newSpring(120, 300, 19)
+UI.sprH = newSpring(K.PILL_H, 300, 19)
 UI.sprR = newSpring(K.PILL_H / 2, 300, 26)
 UI.sprDrop = newSpring(0, 150, 15)
 UI.sprDrop.t = 1
@@ -1053,7 +1053,7 @@ local function button(parent, o)
 	end)
 	b.InputBegan:Connect(function(i)
 		if isPointer(i) then
-			tween(sc, 0.1, { Scale = o.press or 0.92 })
+			tween(sc, 0.1, { Scale = o.press or 0.84 })
 		end
 	end)
 	b.InputEnded:Connect(function(i)
@@ -1417,8 +1417,12 @@ UI.seen = {}
 
 function UI.layoutChips(force)
 	local list = {}
-	local mw = M.current and 172 or 36
-	list[#list + 1] = { CH.music, mw }
+	CH.music.title.Visible = M.current ~= nil
+	CH.music.eq.root.Visible = M.current ~= nil
+	CH.music.root.ClipsDescendants = true
+	if M.current or not (T.active or SW.active) then -- no empty music icon beside a timer
+		list[#list + 1] = { CH.music, M.current and math.clamp(72 + #M.title * 7, 120, 180) or 36 }
+	end
 	if T.active then
 		list[#list + 1] = { CH.timer, 38 + #fmtMS(math.ceil(T.left())) * 8 }
 	end
@@ -1442,6 +1446,9 @@ function UI.layoutChips(force)
 		return
 	end
 	UI.chipSig = sig
+	if not UI.open then
+		UI.sprH.v = 90 -- jelly bounce
+	end
 
 	UI.seen = {}
 	for _, c in pairs(CH) do
@@ -1457,8 +1464,12 @@ function UI.layoutChips(force)
 			tween(sc, 0.4, { Scale = 1 }, Enum.EasingStyle.Back)
 		end
 		c.root.Visible = true
-		c.root.Position = UDim2.fromOffset(x, 0)
-		c.root.Size = UDim2.fromOffset(w, 28)
+		local pos, size = UDim2.fromOffset(x, 0), UDim2.fromOffset(w, 28)
+		if UI.seen[c] then
+			tween(c.root, 0.45, { Position = pos, Size = size })
+		else
+			c.root.Position, c.root.Size = pos, size
+		end
 		x = x + w + (i < #list and 6 or 0)
 	end
 	UI.chipRow.Size = UDim2.fromOffset(x, 28)
@@ -1733,6 +1744,18 @@ onTheme(function()
 	UI.refreshTabs()
 end)
 
+function UI.cascade(page)
+	local i = 0
+	for _, o in ipairs(page:GetChildren()) do
+		if o:IsA("GuiObject") then
+			local sc = o:FindFirstChildOfClass("UIScale") or new("UIScale", {}, o)
+			sc.Scale = 0.6
+			TweenService:Create(sc, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, math.min(i * 0.02, 0.3)), { Scale = 1 }):Play()
+			i = i + 1
+		end
+	end
+end
+
 function UI.setTab(name)
 	if not UI.pages[name] then
 		return
@@ -1747,6 +1770,7 @@ function UI.setTab(name)
 		tween(ic.scale, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
 	end
 	UI.tab = name
+	UI.cascade(UI.pages[name])
 	for key, g in pairs(UI.pages) do
 		showGroup(g, key == name, key == name and 0.06 or 0)
 	end
@@ -1809,6 +1833,9 @@ function UI.updateScale()
 	end
 	s = math.max(math.min(s, (vp.X - 16) / K.OPEN_W), 0.4)
 	UI.sc = s
+	pcall(function()
+		UI.inset = game:GetService("GuiService").TopbarInset.Max.Y + 4
+	end)
 	UI.scaleObj.Scale = s
 end
 
@@ -1826,8 +1853,10 @@ function UI.updateShell(dt)
 		UI.islandCorner.CornerRadius = u
 	end
 	local sc = UI.sc or 1
-	local y = CONFIG.TopOffset * sc - (1 - UI.sprDrop.x) * (K.PILL_H + CONFIG.TopOffset + 30) * sc
-	if d or a or UI.shellDirty or UI.lastSc ~= sc then
+	local top = math.max(CONFIG.TopOffset * sc, UI.inset or 0)
+	local y = top - (1 - UI.sprDrop.x) * (K.PILL_H * sc + top + 30)
+	if d or a or UI.shellDirty or UI.lastSc ~= sc or UI.lastTop ~= top then
+		UI.lastTop = top
 		UI.shell.Position = UDim2.new(0.5, CONFIG.CenterOffsetX * sc, 0, y)
 		UI.lastSc = sc
 	end
@@ -1878,6 +1907,14 @@ function UI.refreshTrackText()
 	local col = M.current and C.white or C.ter
 	CH.music.title.TextColor3 = M.current and C.white or C.ter
 	UI.layoutChips(false)
+	if UI.lastTitle ~= M.title then
+		UI.lastTitle = M.title
+		CH.music.title.TextTransparency = 1
+		tween(CH.music.title, 0.5, { TextTransparency = 0 })
+		if not UI.open then
+			UI.sprW.v = 260
+		end
+	end
 	UI.bPrev.icon.set(col)
 	UI.bNext.icon.set(col)
 end
@@ -2233,3 +2270,4 @@ UI.refreshTabs()
 UI.sprInd.x, UI.sprInd.t = UI.tabs.music.x, UI.tabs.music.x
 setText(CH.clock.label, "")
 UI.refreshChips()
+notify("Updated v6", TH.a, "info")
