@@ -690,7 +690,7 @@ function UI.pulse(color)
 			end
 			tween(st, 0.25, { Transparency = 0.1 })
 			task.wait(0.3)
-			tween(st, 0.45, { Transparency = UI.open and 0.7 or 1 })
+			tween(st, 0.45, { Transparency = 0.7 })
 			task.wait(0.5)
 		end
 		st.Color = C.white
@@ -969,18 +969,17 @@ UI.scaleObj = new("UIScale", { Scale = 1 }, UI.shell)
 UI.island = frame(UI.shell, { class = "CanvasGroup", name = "Island", color = C.island, z = 1 })
 UI.island.Size = UDim2.fromScale(1, 1)
 UI.island.Active = true
-UI.island.BackgroundTransparency = 1
+UI.island.BackgroundTransparency = CONFIG.GlassAlpha
 do
 	local sheen = frame(UI.island, { name = "Sheen", color = C.white, z = 1 })
 	sheen.Size = UDim2.fromScale(1, 1)
 	new("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.93), NumberSequenceKeypoint.new(0.4, 1), NumberSequenceKeypoint.new(1, 0.97),
 	}) }, sheen)
-	UI.stroke.Transparency = 1
+	UI.stroke.Transparency = 0.7
 	UI.rim = new("UIGradient", { Rotation = 70, Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.5, 0.85), NumberSequenceKeypoint.new(1, 0.35),
 	}) }, UI.stroke)
-	sheen.Visible = false
 	UI.blur = new("BlurEffect", { Name = "NimbusBlur", Size = 0 }, Lighting)
 end
 UI.islandCorner = corner(UI.island, K.PILL_H / 2)
@@ -1028,14 +1027,6 @@ local function button(parent, o)
 		solid, rest = false, C.white
 		b.BackgroundColor3, b.BackgroundTransparency = C.white, 0.92
 		new("UIStroke", { Color = C.white, Transparency = 0.9, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, b)
-	end
-	if o.name and o.name:match("^Chip") and o.name ~= "ChipNotice" then
-		solid, rest = true, C.island
-		b.BackgroundColor3, b.BackgroundTransparency = rest, CONFIG.GlassAlpha
-		local rim = new("UIStroke", { Color = C.white, Transparency = 0.6, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, b)
-		new("UIGradient", { Rotation = 70, Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.5, 0.95), NumberSequenceKeypoint.new(1, 0.5),
-		}) }, rim)
 	end
 	local rec = { root = b, scale = sc, last = 0, rest = rest }
 
@@ -1422,7 +1413,6 @@ CH.clock = button(UI.chipRow, {
 })
 
 UI.chipSig = ""
-new("UIScale", { Scale = 1.25 }, UI.chipRow)
 UI.seen = {}
 
 function UI.layoutChips(force)
@@ -1472,7 +1462,7 @@ function UI.layoutChips(force)
 		x = x + w + (i < #list and 6 or 0)
 	end
 	UI.chipRow.Size = UDim2.fromOffset(x, 28)
-	UI.pillW = x * 1.25 + 4
+	UI.pillW = x + 20
 	if not UI.open then
 		UI.retarget()
 	end
@@ -1772,9 +1762,6 @@ function UI.openTab(name)
 	if not UI.open then
 		UI.open = true
 		UI.backdrop.Visible = true
-		tween(UI.island, 0.25, { BackgroundTransparency = CONFIG.GlassAlpha })
-		UI.stroke.Transparency = 0.7
-		UI.island.Sheen.Visible = true
 		tween(UI.blur, 0.4, { Size = CONFIG.GlassBlur })
 		UI.sprInd.x = UI.tabs[name].x
 		showGroup(UI.pill, false)
@@ -1789,9 +1776,6 @@ function UI.close()
 	end
 	UI.open = false
 	UI.backdrop.Visible = false
-	tween(UI.island, 0.3, { BackgroundTransparency = 1 })
-	UI.stroke.Transparency = 1
-	UI.island.Sheen.Visible = false
 	tween(UI.blur, 0.3, { Size = 0 })
 	showGroup(UI.full, false)
 	showGroup(UI.pill, true, 0.1)
